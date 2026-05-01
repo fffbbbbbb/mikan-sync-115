@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mikan Sync 115</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; color: #333; }
+.container { max-width: 960px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 24px; margin-bottom: 16px; }
+h2 { font-size: 18px; margin-bottom: 12px; }
+
+/* Tabs */
+.tabs { display: flex; gap: 0; margin-bottom: 16px; border-bottom: 2px solid #ddd; }
+.tab { padding: 8px 20px; cursor: pointer; border: none; background: none; font-size: 14px; color: #666; border-bottom: 2px solid transparent; margin-bottom: -2px; }
+.tab.active { color: #1976d2; border-bottom-color: #1976d2; font-weight: 600; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+/* Buttons */
+.btn { padding: 6px 14px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.btn-primary { background: #1976d2; color: #fff; }
+.btn-primary:hover { background: #1565c0; }
+.btn-danger { background: #d32f2f; color: #fff; }
+.btn-danger:hover { background: #c62828; }
+.btn-success { background: #388e3c; color: #fff; }
+.btn-success:hover { background: #2e7d32; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Forms */
+input[type="text"], input[type="url"], textarea {
+  width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px;
+}
+label { display: block; margin-bottom: 4px; font-size: 13px; color: #555; }
+.form-group { margin-bottom: 12px; }
+.form-row { display: flex; gap: 8px; align-items: flex-end; }
+.form-row .form-group { flex: 1; margin-bottom: 0; }
+
+/* Table */
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 13px; }
+th { background: #fafafa; font-weight: 600; color: #555; }
+tr:hover { background: #f9f9f9; }
+
+/* Status badges */
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.badge-pending { background: #e0e0e0; color: #666; }
+.badge-downloading { background: #e3f2fd; color: #1976d2; }
+.badge-success { background: #e8f5e9; color: #388e3c; }
+.badge-failed { background: #ffebee; color: #d32f2f; }
+
+/* Checkbox */
+input[type="checkbox"] { cursor: pointer; }
+
+/* Card */
+.card { background: #fff; border-radius: 6px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 16px; }
+
+/* Modal */
+.modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.4); z-index: 100; justify-content: center; align-items: center; }
+.modal-overlay.show { display: flex; }
+.modal { background: #fff; border-radius: 8px; padding: 24px; width: 480px; max-width: 90vw; max-height: 80vh; overflow-y: auto; }
+.modal h3 { margin-bottom: 16px; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+/* Toolbar */
+.toolbar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+.spacer { flex: 1; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Mikan Sync 115</h1>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('subscriptions')">订阅管理</button>
+    <button class="tab" onclick="switchTab('config')">系统配置</button>
+  </div>
+
+  <!-- Subscriptions Tab -->
+  <div id="tab-subscriptions" class="tab-content active">
+    <!-- Subscription List -->
+    <div id="sub-list-view">
+      <div class="toolbar">
+        <h2>订阅列表</h2>
+        <div class="spacer"></div>
+        <button class="btn btn-primary" onclick="showAddSubModal()">添加订阅</button>
+      </div>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>番剧名称</th><th>RSS地址</th><th>115目录</th><th>状态</th><th>操作</th></tr>
+        </thead>
+        <tbody id="sub-tbody"></tbody>
+      </table>
+    </div>
+
+    <!-- Episode List -->
+    <div id="ep-list-view" style="display:none">
+      <div class="toolbar">
+        <button class="btn btn-sm" onclick="backToSubList()">← 返回</button>
+        <h2 id="ep-title"></h2>
+        <div class="spacer"></div>
+        <button class="btn btn-primary btn-sm" onclick="refreshEpisodes()">刷新RSS</button>
+        <button class="btn btn-success btn-sm" onclick="syncSelected()">同步选中</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="ep-check-all" onchange="toggleAllEpisodes(this)"></th>
+            <th>集数标题</th>
+            <th>发布时间</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="ep-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Config Tab -->
+  <div id="tab-config" class="tab-content">
+    <div class="card">
+      <h2>系统配置</h2>
+      <div class="form-group">
+        <label>115 Cookie</label>
+        <textarea id="cfg-cookie" rows="3" placeholder="从浏览器开发者工具获取115的Cookie"></textarea>
+      </div>
+      <div class="form-group">
+        <label>115 下载根目录 CID</label>
+        <input type="text" id="cfg-root-cid" placeholder="0 表示根目录">
+      </div>
+      <div class="form-group">
+        <label>HTTP 代理 (RSS请求)</label>
+        <input type="text" id="cfg-proxy" placeholder="http://127.0.0.1:7890">
+      </div>
+      <button class="btn btn-primary" onclick="saveConfig()">保存配置</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Subscription Modal -->
+<div class="modal-overlay" id="sub-modal">
+  <div class="modal">
+    <h3 id="sub-modal-title">添加订阅</h3>
+    <div class="form-group">
+      <label>番剧名称</label>
+      <input type="text" id="sub-name" placeholder="如: 淡岛百景">
+    </div>
+    <div class="form-group">
+      <label>RSS 订阅地址</label>
+      <input type="url" id="sub-rss-url" placeholder="https://mikanani.me/RSS/Bangumi?bangumiId=...">
+    </div>
+    <div class="form-group">
+      <label>115 目录 CID <small style="color:#999">（留空则自动创建以番剧名命名的目录）</small></label>
+      <input type="text" id="sub-folder-cid" placeholder="留空自动检测，填入CID则直接使用该目录">
+    </div>
+    <input type="hidden" id="sub-edit-id">
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('sub-modal')">取消</button>
+      <button class="btn btn-primary" onclick="saveSub()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '/api';
+let currentSubId = null;
+
+// --- Tabs ---
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+  if (name === 'config') loadConfig();
+}
+
+// --- Config ---
+async function loadConfig() {
+  const resp = await fetch(API + '/config');
+  const cfg = await resp.json();
+  document.getElementById('cfg-cookie').value = cfg.cookie_115 || '';
+  document.getElementById('cfg-root-cid').value = cfg.root_folder_cid || '0';
+  document.getElementById('cfg-proxy').value = cfg.http_proxy || '';
+}
+
+async function saveConfig() {
+  const body = {
+    cookie_115: document.getElementById('cfg-cookie').value,
+    root_folder_cid: document.getElementById('cfg-root-cid').value || '0',
+    http_proxy: document.getElementById('cfg-proxy').value,
+  };
+  await fetch(API + '/config', { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  alert('配置已保存');
+}
+
+// --- Subscriptions ---
+async function loadSubscriptions() {
+  const resp = await fetch(API + '/subscriptions');
+  const subs = await resp.json();
+  const tbody = document.getElementById('sub-tbody');
+  tbody.innerHTML = '';
+  if (!subs || subs.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999">暂无订阅，请添加</td></tr>';
+    return;
+  }
+  for (const s of subs) {
+    const tr = document.createElement('tr');
+    const folderDisplay = s.folder_cid ? `<code>${s.folder_cid}</code>` : '<span style="color:#999">自动</span>';
+    tr.innerHTML = `
+      <td>${s.id}</td>
+      <td><a href="#" onclick="openSub(${s.id},'${escHtml(s.name)}');return false">${escHtml(s.name)}</a></td>
+      <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(s.rss_url)}</td>
+      <td>${folderDisplay}</td>
+      <td>${s.enabled ? '<span class="badge badge-success">启用</span>' : '<span class="badge badge-pending">禁用</span>'}</td>
+      <td>
+        <button class="btn btn-sm" onclick="editSub(${s.id})">编辑</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteSub(${s.id})">删除</button>
+      </td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+function showAddSubModal() {
+  document.getElementById('sub-modal-title').textContent = '添加订阅';
+  document.getElementById('sub-name').value = '';
+  document.getElementById('sub-rss-url').value = '';
+  document.getElementById('sub-folder-cid').value = '';
+  document.getElementById('sub-edit-id').value = '';
+  document.getElementById('sub-modal').classList.add('show');
+}
+
+async function editSub(id) {
+  const resp = await fetch(API + '/subscriptions');
+  const subs = await resp.json();
+  const s = subs.find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('sub-modal-title').textContent = '编辑订阅';
+  document.getElementById('sub-name').value = s.name;
+  document.getElementById('sub-rss-url').value = s.rss_url;
+  document.getElementById('sub-folder-cid').value = s.folder_cid || '';
+  document.getElementById('sub-edit-id').value = s.id;
+  document.getElementById('sub-modal').classList.add('show');
+}
+
+async function saveSub() {
+  const name = document.getElementById('sub-name').value.trim();
+  const rssURL = document.getElementById('sub-rss-url').value.trim();
+  const folderCID = document.getElementById('sub-folder-cid').value.trim();
+  const editId = document.getElementById('sub-edit-id').value;
+  if (!name || !rssURL) { alert('请填写完整'); return; }
+
+  if (editId) {
+    await fetch(API + '/subscriptions/' + editId, {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ name, rss_url: rssURL, folder_cid: folderCID }),
+    });
+  } else {
+    const resp = await fetch(API + '/subscriptions', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ name, rss_url: rssURL }),
+    });
+    const sub = await resp.json();
+    if (folderCID && sub.id) {
+      await fetch(API + '/subscriptions/' + sub.id, {
+        method: 'PUT', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ name, rss_url: rssURL, folder_cid: folderCID }),
+      });
+    }
+  }
+  closeModal('sub-modal');
+  loadSubscriptions();
+}
+
+async function deleteSub(id) {
+  if (!confirm('确定删除？')) return;
+  await fetch(API + '/subscriptions/' + id, { method: 'DELETE' });
+  loadSubscriptions();
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+}
+
+// --- Episodes ---
+async function openSub(id, name) {
+  currentSubId = id;
+  document.getElementById('sub-list-view').style.display = 'none';
+  document.getElementById('ep-list-view').style.display = 'block';
+  document.getElementById('ep-title').textContent = name;
+  await loadEpisodes();
+}
+
+function backToSubList() {
+  currentSubId = null;
+  document.getElementById('sub-list-view').style.display = 'block';
+  document.getElementById('ep-list-view').style.display = 'none';
+  loadSubscriptions();
+}
+
+async function loadEpisodes() {
+  const resp = await fetch(API + '/subscriptions/' + currentSubId + '/episodes');
+  const eps = await resp.json();
+  renderEpisodes(eps);
+}
+
+async function refreshEpisodes() {
+  const resp = await fetch(API + '/subscriptions/' + currentSubId + '/refresh', { method: 'POST' });
+  const data = await resp.json();
+  if (data.error) { alert('刷新失败: ' + data.error); return; }
+  if (data.new_count > 0) {
+    alert(`发现 ${data.new_count} 个新集数`);
+  } else {
+    alert('没有新集数');
+  }
+  renderEpisodes(data.episodes || []);
+}
+
+function renderEpisodes(eps) {
+  const tbody = document.getElementById('ep-tbody');
+  tbody.innerHTML = '';
+  document.getElementById('ep-check-all').checked = false;
+  if (!eps || eps.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999">暂无集数，请先刷新RSS</td></tr>';
+    return;
+  }
+  for (const ep of eps) {
+    const tr = document.createElement('tr');
+    const canCheck = ep.status === 'pending' || ep.status === 'failed';
+    tr.innerHTML = `
+      <td>${canCheck ? '<input type="checkbox" class="ep-check" value="' + ep.id + '">' : ''}</td>
+      <td>${escHtml(ep.title)}</td>
+      <td>${escHtml(ep.pub_date || '')}</td>
+      <td>${badgeHTML(ep.status)}</td>
+      <td>
+        ${ep.status !== 'success' ? '<button class="btn btn-sm btn-success" onclick="markSuccess(' + ep.id + ')">标记已同步</button>' : ''}
+        ${ep.status === 'success' ? '<button class="btn btn-sm" onclick="markPending(' + ep.id + ')">标记待同步</button>' : ''}
+      </td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+function badgeHTML(status) {
+  const map = { pending: 'badge-pending', downloading: 'badge-downloading', success: 'badge-success', failed: 'badge-failed' };
+  const label = { pending: '待同步', downloading: '下载中', success: '已同步', failed: '失败' };
+  return `<span class="badge ${map[status] || 'badge-pending'}">${label[status] || status}</span>`;
+}
+
+function toggleAllEpisodes(el) {
+  document.querySelectorAll('.ep-check').forEach(cb => cb.checked = el.checked);
+}
+
+async function syncSelected() {
+  const ids = Array.from(document.querySelectorAll('.ep-check:checked')).map(cb => parseInt(cb.value));
+  if (ids.length === 0) { alert('请选择要同步的集数'); return; }
+  const resp = await fetch(API + '/subscriptions/' + currentSubId + '/sync', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ episode_ids: ids }),
+  });
+  const results = await resp.json();
+  let msg = '';
+  for (const r of results) {
+    msg += `${r.title}: ${r.status}${r.error ? ' - ' + r.error : ''}\n`;
+  }
+  alert(msg || '操作完成');
+  loadEpisodes();
+}
+
+async function markSuccess(id) {
+  await fetch(API + '/episodes/' + id + '/status', {
+    method: 'PUT', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ status: 'success' }),
+  });
+  loadEpisodes();
+}
+
+async function markPending(id) {
+  await fetch(API + '/episodes/' + id + '/status', {
+    method: 'PUT', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ status: 'pending' }),
+  });
+  loadEpisodes();
+}
+
+function escHtml(s) {
+  if (!s) return '';
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// Init
+loadSubscriptions();
+</script>
+</body>
+</html>
